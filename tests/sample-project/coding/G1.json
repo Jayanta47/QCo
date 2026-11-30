@@ -1,0 +1,109 @@
+{
+ "format": "qco-coding",
+ "version": 1,
+ "participant": "G1",
+ "sessions": {
+  "Interview1": [
+   {
+    "id": "e5ebd905a",
+    "line": 2,
+    "start": "I moved into the neighborhood three years ago",
+    "end": "it was the easiest way to meet people.",
+    "codes": [
+     "Community"
+    ],
+    "memo": "Joined to meet neighbors after moving.",
+    "created_by": "QCo sample",
+    "created_at": "2026-11-29T23:44-07:00"
+   },
+   {
+    "id": "ecee088a8",
+    "line": 4,
+    "start": "The hardest part is the shared schedule. We",
+    "end": "get watered twice and others not at all.",
+    "codes": [
+     "Coordination > Scheduling"
+    ],
+    "memo": "Paper sign-up sheet is missed, so watering is uneven.",
+    "created_by": "QCo sample",
+    "created_at": "2026-11-29T23:44-07:00"
+   },
+   {
+    "id": "ea3e4cb70",
+    "line": 4,
+    "start": "I keep thinking a simple group chat or",
+    "end": "half of our members do not use smartphones.",
+    "codes": [
+     "Technology > Tool wish",
+     "Technology > Tool fails local context"
+    ],
+    "memo": "An app would exclude members without smartphones.",
+    "created_by": "QCo sample",
+    "created_at": "2026-11-29T23:44-07:00"
+   },
+   {
+    "id": "ec59de348",
+    "line": 6,
+    "start": "I tried an online planting calendar once, but",
+    "end": "warmer region and everything I planted early died.",
+    "codes": [
+     "Technology > Tool fails local context"
+    ],
+    "memo": "Generic advice ignored the local climate.",
+    "created_by": "QCo sample",
+    "created_at": "2026-11-29T23:44-07:00"
+   },
+   {
+    "id": "eb0f902be",
+    "line": 8,
+    "start": "Sharing the harvest fairly. When the zucchini comes",
+    "end": "end up throwing food away, which feels terrible.",
+    "codes": [
+     "Food waste"
+    ],
+    "memo": "",
+    "created_by": "QCo sample",
+    "created_at": "2026-11-29T23:44-07:00"
+   }
+  ],
+  "Interview2": [
+   {
+    "id": "ed5d98bfa",
+    "line": 2,
+    "start": "We started a shared calendar on the community",
+    "end": "is still the thing most people actually trust.",
+    "codes": [
+     "Coordination > Scheduling",
+     "Technology"
+    ],
+    "memo": "Digital calendar reaches only some members.",
+    "created_by": "QCo sample",
+    "created_at": "2026-11-29T23:44-07:00"
+   },
+   {
+    "id": "ea251ad69",
+    "line": 4,
+    "start": "It would have to work for people without",
+    "end": "a text message for those who want it.",
+    "codes": [
+     "Technology > Tool wish"
+    ],
+    "memo": "Mixed paper and text-message summary.",
+    "created_by": "QCo sample",
+    "created_at": "2026-11-29T23:44-07:00"
+   },
+   {
+    "id": "efee9130d",
+    "line": 4,
+    "start": "And it should never make decisions for us.",
+    "end": "garden works because people talk to each other.",
+    "codes": [
+     "Technology > Human judgment"
+    ],
+    "memo": "Important: the tool supports conversation, it does not replace it.",
+    "created_by": "QCo sample",
+    "created_at": "2026-11-29T23:44-07:00"
+   }
+  ]
+ }
+}

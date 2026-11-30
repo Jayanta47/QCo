@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>QCo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+<header class="topbar">
+  <h1 class="brand" title="Qualitative coding">QCo</h1>
+  <nav id="tabs" role="tablist" aria-label="Views">
+    <button data-tab="coding" class="active" role="tab">Coding</button>
+    <button data-tab="transcripts" role="tab">Transcripts</button>
+    <button data-tab="matrix" role="tab">Across participants</button>
+    <button data-tab="codebook" role="tab">Codebook</button>
+    <button data-tab="excerpts" role="tab">Code excerpts</button>
+  </nav>
+  <span class="spacer"></span>
+  <button id="projBtn" class="projBtn" title="Project settings, snapshots, sharing">Project</button>
+  <button id="shareBtn" title="Choose what to send to a collaborator and download it as a .qco file">Share…</button>
+  <button id="attrBtn" class="attrBtn" title="Show or hide who added and edited each excerpt and code">Names: on</button>
+  <button id="userBtn" class="userBtn" title="Your name, recorded on the excerpts and codes you add or edit"></button>
+  <button id="undoBtn" hidden disabled>↶ Undo</button>
+  <button id="keysBtn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+</header>
+
+<div id="problemBar" hidden></div>
+
+<!-- Start: no project open -->
+<section id="view-start" class="view" hidden>
+  <div class="start">
+    <h2>Welcome to QCo</h2>
+    <p class="tip">QCo keeps each project in a folder of plain files. Nothing leaves your computer unless you share it.</p>
+    <label class="field">Your name <span class="tip">(shown on the excerpts and codes you add or edit)</span>
+      <input id="startName" type="text" placeholder="e.g. Ana Ruiz"></label>
+    <div class="startCards">
+      <div class="startCard">
+        <h3>New project</h3>
+        <p>Choose an empty folder. QCo creates the project files in it.</p>
+        <input id="newName" type="text" placeholder="Project name">
+        <button id="newBtn" class="primary">Choose folder and create</button>
+      </div>
+      <div class="startCard">
+        <h3>Open a project</h3>
+        <p>Choose a folder that contains <code>qco-project.json</code>.</p>
+        <button id="openBtn" class="primary">Choose project folder</button>
+      </div>
+      <div class="startCard drop" id="dropZone">
+        <h3>Open a shared file</h3>
+        <p>Drop a <code>.qco</code> file (or a zip of a project) here, or choose it. If you already have this project, QCo shows what the file changes and lets you choose. Otherwise it unpacks it into a folder you pick.</p>
+        <input id="qcoFile" type="file" accept=".qco,.zip">
+      </div>
+    </div>
+    <div id="recentBox"></div>
+    <details class="typed">
+      <summary>Type a folder path instead</summary>
+      <p class="tip">Use this if no folder dialog appears.</p>
+      <input id="typedPath" type="text" placeholder="/Users/you/Documents/my-project">
+      <button id="typedOpen">Open</button> <button id="typedNew">Create new project here</button>
+    </details>
+  </div>
+</section>
+
+<!-- Coding: one transcript at a time -->
+<section id="view-coding" class="view">
+  <div class="toolbar">
+    <select id="fileSelect" aria-label="Participant and workshop"></select>
+    <div class="modes" role="tablist">
+      <button id="modeTranscript" class="active">Transcript</button>
+      <button id="modeExcerpts">Excerpts</button>
+    </div>
+    <div class="fontSize" role="group" aria-label="Text size of the transcript">
+      <button id="fontDown" title="Smaller text (-)" aria-label="Smaller text">A−</button>
+      <button id="fontReset" title="Text size. Click to reset.">14px</button>
+      <button id="fontUp" title="Larger text (+)" aria-label="Larger text">A+</button>
+    </div>
+    <input id="search" type="search" placeholder="Search excerpt text or memo…">
+    <span id="stats"></span>
+  </div>
+  <div class="layout">
+    <aside id="codebookPane">
+      <div class="paneHead">
+        <span>Codebook</span>
+        <button id="clearFilter" hidden>Clear filter</button>
+      </div>
+      <label class="opt"><input type="checkbox" id="hideUnused"> Hide unused codes</label>
+      <div id="tree"></div>
+    </aside>
+    <div id="leftResizer" class="resizer" role="separator" aria-orientation="vertical" aria-label="Resize codebook pane" tabindex="0" title="Drag to resize. Double-click to reset."></div>
+    <main id="content"></main>
+    <aside id="detailPane">
+      <div class="paneHead"><span id="detailTitle">Excerpt</span></div>
+      <div id="detail"><p class="hint">Click a highlighted passage to see its codes.</p></div>
+    </aside>
+  </div>
+</section>
+
+<!-- Transcripts: every transcript file, coded or not -->
+<section id="view-transcripts" class="view" hidden>
+  <div class="toolbar">
+    <input id="tSearch" type="search" placeholder="Filter by participant…">
+    <button id="tAdd" class="primary">Add transcript</button>
+    <button id="tRefresh" title="Read the transcripts folder again, after adding or changing files outside QCo">Reload</button>
+    <div class="modes" id="tShow" role="group" aria-label="Show">
+      <button data-show="all" class="active">All</button>
+      <button data-show="coded">Coded</button>
+      <button data-show="todo">Not coded yet</button>
+    </div>
+    <span id="tSummary" class="tip"></span>
+  </div>
+  <div id="tWrap"><table id="tTable"></table></div>
+</section>
+
+<!-- Across participants: codes by participant, with the excerpts behind each cell -->
+<section id="view-matrix" class="view" hidden>
+  <div class="toolbar">
+    <div class="modes" id="mWorkshop" role="group" aria-label="Session"></div>
+    <label class="opt inline"><input type="checkbox" id="mParticipantOnly" checked> Participant turns only</label>
+    <label class="opt inline"><input type="checkbox" id="mHideUnused" checked> Hide unused codes</label>
+    <select id="mOrder" aria-label="Row order">
+      <option value="tree">Codebook order</option>
+      <option value="people">Most participants first</option>
+      <option value="count">Most excerpts first</option>
+    </select>
+    <input id="mSearch" type="search" placeholder="Filter codes…">
+    <button id="mExportTable" title="Download the table as a CSV file">Export table</button>
+  </div>
+  <div class="mLayout">
+    <div id="matrixWrap"><table id="matrix"></table></div>
+    <aside id="mDetail"><p class="hint">Click a code to see its excerpts from every participant. Click a number to see one participant's excerpts.</p></aside>
+  </div>
+</section>
+
+<!-- Codebook: manage codes -->
+<section id="view-codebook" class="view" hidden>
+  <div class="toolbar">
+    <input id="cbSearch" type="search" placeholder="Filter codes…">
+    <button id="cbNewTop" title="Add a new top-level category">New category</button>
+    <span class="tip">Counts include every participant and every session.</span>
+  </div>
+  <div class="cbLayout">
+    <div id="cbTree"></div>
+    <div id="cbDetail"><p class="hint">Select a code to rename it, merge it into another code, edit its description, add a child code, or delete it.</p></div>
+  </div>
+</section>
+
+<!-- Code excerpts: every excerpt of one code -->
+<section id="view-excerpts" class="view" hidden>
+  <div class="toolbar">
+    <button id="xBack" title="Back to the Codebook tab">← Codebook</button>
+    <div class="modes" id="xWorkshop" role="group" aria-label="Session"></div>
+    <label class="opt inline"><input type="checkbox" id="xChildren" checked> Include codes beneath it</label>
+    <label class="opt inline"><input type="checkbox" id="xParticipantOnly"> Participant turns only</label>
+    <input id="xSearch" type="search" placeholder="Search these excerpts…">
+    <button id="xExportMd">Export Markdown</button>
+    <button id="xExportCsv">Export CSV</button>
+  </div>
+  <div id="xBody"></div>
+</section>
+
+<div id="selBar" hidden>
+  <button id="selNew" class="primary">New excerpt</button>
+  <button id="selSpan">Set as span</button>
+  <span id="selMsg"></span>
+</div>
+
+<dialog id="finder" aria-label="Find a code">
+  <div class="dlgHead">
+    <h2>Find a code</h2>
+    <button id="finderClose" aria-label="Close">×</button>
+  </div>
+  <blockquote id="finderExcerpt"></blockquote>
+  <div id="finderApplied" class="chips"></div>
+  <input id="finderInput" type="search" autocomplete="off" placeholder="Type a topic, a code name, or a few words…">
+  <div id="finderScope"></div>
+  <div class="finderHead"><span id="finderHeading"></span></div>
+  <div id="finderList"></div>
+  <p class="finderTip">↑↓ move · Enter adds · click a part of a path to search inside it · Backspace or ← Back goes back · Esc closes</p>
+</dialog>
+
+<dialog id="keys" aria-label="Keyboard shortcuts">
+  <div class="dlgHead">
+    <h2>Keyboard shortcuts</h2>
+    <button id="keysClose" aria-label="Close">×</button>
+  </div>
+  <div id="keysList"></div>
+</dialog>
+
+<dialog id="addTranscript" aria-label="Add a transcript">
+  <div class="dlgHead"><h2>Add a transcript</h2></div>
+  <p class="tip">A plain-text file where each turn starts with <code>Speaker 1 [00:00:01.00 - 00:00:05.00]: text</code>.
+    It is copied to <code>transcripts/&lt;participant&gt;/&lt;session&gt;.txt</code> in the project folder.</p>
+  <label class="field">File <input id="atFile" type="file" accept=".txt,text/plain"></label>
+  <label class="field">Participant <input id="atParticipant" type="text" placeholder="e.g. P3"></label>
+  <label class="field">Session <input id="atSession" type="text" placeholder="e.g. Interview1"></label>
+  <p class="tip">Names may use letters, digits, <code>_</code>, <code>.</code> and <code>-</code>.</p>
+  <div class="actions"><button id="atAdd" class="primary">Add</button><button id="atCancel">Cancel</button></div>
+</dialog>
+
+<dialog id="projectDlg" aria-label="Project">
+  <div class="dlgHead"><h2 id="pdTitle">Project</h2><button id="pdClose" aria-label="Close">×</button></div>
+  <p class="tip" id="pdRoot"></p>
+  <h3>Settings</h3>
+  <label class="field">Project name <input id="pdName" type="text"></label>
+  <label class="field">Participant speakers <span class="tip">(comma-separated labels from the transcripts, e.g. Speaker 1)</span>
+    <input id="pdSpeakers" type="text"></label>
+  <label class="field">Name for everyone else <input id="pdOther" type="text" placeholder="Researcher"></label>
+  <label class="opt"><input type="checkbox" id="pdSuggest"> Code finder suggests only codes used in the same session</label>
+  <label class="opt"><input type="checkbox" id="pdWarn"> Warn when a non-participant turn gets a code not in this list:</label>
+  <textarea id="pdAllowed" rows="3" placeholder="One code name per line"></textarea>
+  <div class="actions"><button id="pdSave" class="primary">Save settings</button></div>
+  <h3>Snapshots</h3>
+  <p class="tip">A snapshot saves the codebook and all coding as they are now. Restoring one replaces the current coding (a snapshot of the current state is taken first).</p>
+  <div class="snapTake"><input id="pdSnapLabel" type="text" placeholder="Label, e.g. before merging codes"><button id="pdSnap">Take snapshot</button></div>
+  <div class="snapScope">
+    <span>Restore and clear apply to:</span>
+    <select id="pdScopeP" aria-label="Participant"><option value="">The whole project</option></select>
+    <select id="pdScopeS" aria-label="Session" hidden><option value="">All their sessions</option></select>
+    <button id="pdClear" hidden>Clear this coding…</button>
+  </div>
+  <p class="tip" id="pdScopeTip">Choose a participant to clear or restore only their coding. Other participants and the codebook are left alone.</p>
+  <div id="pdSnaps"></div>
+  <h3>Share, receive and close</h3>
+  <div class="actions">
+    <button id="pdShare">Share…</button>
+    <label class="fileBtn">Apply a received file…<input id="pdReceive" type="file" accept=".qco,.zip" hidden></label>
+    <button id="pdCloseProject">Close project</button>
+  </div>
+</dialog>
+
+<dialog id="shareDlg" aria-label="Share">
+  <div class="dlgHead"><h2>Share</h2><button id="shClose" aria-label="Close">×</button></div>
+  <p class="tip">Tick what to send. The codebook and the project settings are always included, so the coding you send has every code it needs.</p>
+  <div class="shAll">
+    <label><input type="checkbox" id="shAllC"> All coding</label>
+    <label><input type="checkbox" id="shAllT"> All transcripts</label>
+  </div>
+  <div id="shTable" class="shTable"></div>
+  <p class="tip" id="shCount"></p>
+  <div class="actions"><button id="shGo" class="primary">Download .qco file</button><button id="shCancel">Cancel</button></div>
+</dialog>
+
+<dialog id="receiveDlg" aria-label="Apply a received file">
+  <div class="dlgHead"><h2 id="rcTitle">Received file</h2><button id="rcClose" aria-label="Close">×</button></div>
+  <p class="tip" id="rcFrom"></p>
+  <p class="warnBox" id="rcOther" hidden></p>
+  <div id="rcItems"></div>
+  <section id="rcCodebook"></section>
+  <div id="rcDesc" hidden>
+    <label class="choice"><input type="radio" name="rcDesc" value="keep" checked> Keep my descriptions</label>
+    <label class="choice"><input type="radio" name="rcDesc" value="theirs"> Use their descriptions</label>
+  </div>
+  <section id="rcSettings" hidden>
+    <h3>Settings</h3>
+    <p class="tip">The sender's project settings differ from yours.</p>
+    <label class="choice"><input type="radio" name="rcSet" value="keep" checked> Keep my settings</label>
+    <label class="choice"><input type="radio" name="rcSet" value="theirs"> Use theirs</label>
+  </section>
+  <section id="rcHelp">
+    <h3>What the choices mean</h3>
+    <p class="tip"><b>Replace</b> makes your coding of that session the same as theirs. Excerpts only you had are removed.</p>
+    <p class="tip"><b>Merge</b> keeps excerpts from both sides. If both of you changed the same excerpt, the more recently edited version wins. If both edits were made in the same minute, yours is kept. An excerpt they deleted stays in yours, because QCo cannot tell a deletion from a new excerpt.</p>
+    <p class="tip"><b>Keep mine</b> leaves your coding of that session as it is.</p>
+    <p class="tip">The sender's whole codebook always comes with the file. Their new codes are added to yours, so every code in their coding can be shown. Nothing in your codebook is removed or renamed. A snapshot is taken before anything changes, so you can go back from the Project window.</p>
+  </section>
+  <div class="actions"><button id="rcApply" class="primary">Apply</button><button id="rcCancel">Cancel</button></div>
+</dialog>
+
+<dialog id="nameDlg" aria-label="Your name">
+  <div class="dlgHead"><h2>Your name</h2></div>
+  <p class="tip">Recorded on the excerpts and codes you add or edit, so collaborators can see who did what. Stored on this computer only.</p>
+  <input id="nameInput" type="text" placeholder="e.g. Ana Ruiz">
+  <div class="actions"><button id="nameSave" class="primary">Save</button><button id="nameCancel">Cancel</button></div>
+</dialog>
+
+<div id="toast" role="status"></div>
+<script src="viewer.js"></script>
+<script src="project.js"></script>
+<script src="views.js"></script>
+</body>
+</html>

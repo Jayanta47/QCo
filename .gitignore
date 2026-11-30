@@ -1,0 +1,39 @@
+# Keep participant data out of git.
+#
+# Everything at the top of this folder is ignored except the tool's own files,
+# listed below. A project folder you create here, whatever its name, is
+# therefore never committed. To add a new tool file or folder at the top
+# level, add a "!/name" line for it.
+/*
+!/.gitignore
+!/README.md
+!/MANUAL.md
+!/LICENSE
+!/requirements.txt
+!/qco.py
+!/qco/
+!/web/
+!/tests/
+!/docs/
+
+# Second guard: project data is ignored anywhere in the tree, except in the
+# made-up test project in tests/sample-project.
+**/transcripts/
+**/coding/
+**/qco-project.json
+**/codebook.json
+!/tests/sample-project/transcripts/
+!/tests/sample-project/coding/
+!/tests/sample-project/qco-project.json
+!/tests/sample-project/codebook.json
+
+# Shared project files and zips can contain transcripts.
+*.qco
+*.zip
+
+# Generated files
+.qco/
+__pycache__/
+*.pyc
+.venv/
+.DS_Store

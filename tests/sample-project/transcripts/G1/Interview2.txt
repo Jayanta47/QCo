@@ -1,0 +1,4 @@
+Speaker 0 [00:00:00.00 - 00:00:10.00]: Last time you mentioned the watering schedule. Has anything changed?
+Speaker 1 [00:00:10.00 - 00:01:10.00]: We started a shared calendar on the community center computer. It helped a little, but only the people who visit the center see it. The paper sheet is still the thing most people actually trust.
+Speaker 0 [00:01:10.00 - 00:01:20.00]: What would a good tool for the garden need to do?
+Speaker 1 [00:01:20.00 - 00:02:20.00]: It would have to work for people without phones, so maybe a printed weekly summary plus a text message for those who want it. And it should never make decisions for us. The garden works because people talk to each other.

@@ -1,0 +1,2 @@
+scikit-learn>=1.0  # optional: better ranking in the code finder
+numpy>=1.21

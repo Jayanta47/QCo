@@ -1,0 +1,111 @@
+{
+ "format": "qco-codebook",
+ "version": 1,
+ "codes": [
+  {
+   "code": "Community",
+   "description": "Social reasons for taking part.",
+   "created_by": "QCo sample",
+   "created_at": "2026-11-29T23:44-07:00"
+  },
+  {
+   "code": "Coordination",
+   "description": "How members organize shared work.",
+   "created_by": "QCo sample",
+   "created_at": "2026-11-29T23:44-07:00",
+   "children": [
+    {
+     "code": "Passing on knowledge",
+     "description": "How newcomers learn the unwritten rules.",
+     "created_by": "QCo sample",
+     "created_at": "2026-11-29T23:44-07:00"
+    },
+    {
+     "code": "Scheduling",
+     "description": "Who does what and when.",
+     "created_by": "QCo sample",
+     "created_at": "2026-11-29T23:44-07:00"
+    }
+   ]
+  },
+  {
+   "code": "Food waste",
+   "description": "Surplus harvest that goes unused.",
+   "created_by": "QCo sample",
+   "created_at": "2026-11-29T23:44-07:00"
+  },
+  {
+   "code": "Technology",
+   "description": "Tools members use or imagine.",
+   "created_by": "QCo sample",
+   "created_at": "2026-11-29T23:44-07:00",
+   "children": [
+    {
+     "code": "Human judgment",
+     "description": "Decisions the participant wants people, not tools, to make.",
+     "created_by": "QCo sample",
+     "created_at": "2026-11-29T23:44-07:00"
+    },
+    {
+     "code": "Tool fails local context",
+     "description": "A tool that does not fit local conditions or people.",
+     "created_by": "QCo sample",
+     "created_at": "2026-11-29T23:44-07:00"
+    },
+    {
+     "code": "Tool wish",
+     "description": "A tool or feature the participant wishes existed.",
+     "created_by": "QCo sample",
+     "created_at": "2026-11-29T23:44-07:00"
+    }
+   ]
+  }
+ ],
+ "log": [
+  {
+   "date": "2026-11-29",
+   "by": "QCo sample",
+   "text": "Added **Coordination**."
+  },
+  {
+   "date": "2026-11-29",
+   "by": "QCo sample",
+   "text": "Added **Coordination > Scheduling**."
+  },
+  {
+   "date": "2026-11-29",
+   "by": "QCo sample",
+   "text": "Added **Coordination > Passing on knowledge**."
+  },
+  {
+   "date": "2026-11-29",
+   "by": "QCo sample",
+   "text": "Added **Technology**."
+  },
+  {
+   "date": "2026-11-29",
+   "by": "QCo sample",
+   "text": "Added **Technology > Tool fails local context**."
+  },
+  {
+   "date": "2026-11-29",
+   "by": "QCo sample",
+   "text": "Added **Technology > Tool wish**."
+  },
+  {
+   "date": "2026-11-29",
+   "by": "QCo sample",
+   "text": "Added **Technology > Human judgment**."
+  },
+  {
+   "date": "2026-11-29",
+   "by": "QCo sample",
+   "text": "Added **Community**."
+  },
+  {
+   "date": "2026-11-29",
+   "by": "QCo sample",
+   "text": "Added **Food waste**."
+  }
+ ]
+}

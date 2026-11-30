@@ -1,0 +1,16 @@
+{
+ "format": "qco-project",
+ "version": 1,
+ "name": "Community garden (sample)",
+ "created": "2026-11-29T23:44-07:00",
+ "settings": {
+  "participant_speakers": [
+   "Speaker 1"
+  ],
+  "other_role": "Interviewer",
+  "speaker_overrides": {},
+  "warn_non_participant_codes": false,
+  "non_participant_allowed_codes": [],
+  "suggest_within_session": false
+ }
+}
