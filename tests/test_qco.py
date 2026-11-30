@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 TMP_HOME = tempfile.mkdtemp(prefix="qco-home-")
 os.environ["QCO_HOME"] = TMP_HOME  # never touch the real ~/.qco
+os.environ["QCO_DATA"] = tempfile.mkdtemp(prefix="qco-data-")  # nor QCo's real data folder
 
 from qco.editing import EditError, Editor  # noqa: E402
 from qco.project import Project, ProjectError  # noqa: E402
@@ -334,6 +335,198 @@ class TestPartialSharing(Base):
         self.assertTrue(all(i["status"] == "same" for i in plan["items"]))
 
 
+class TestReceive(Base):
+    """Dropping a shared file: new projects go to the data folder; later files add to that copy."""
+
+    def test_new_then_added_then_review(self):
+        from qco.server import DATA, App
+        from qco.share import export_bytes
+        app = App()
+        # 1. first file: only G1, so the project is new here
+        res = app.receive(export_bytes(self.p, "Ana", coding=["G1/Interview1", "G1/Interview2"],
+                                       transcripts=["G1/Interview1", "G1/Interview2"]))
+        self.assertEqual(res["action"], "imported")
+        root = Path(res["root"])
+        self.assertEqual(root.parent, DATA)
+        self.assertEqual(Project(root).sessions(), [("G1", "Interview1"), ("G1", "Interview2")])
+        # 2. second file: adds G2 to the same copy, without asking
+        res = app.receive(export_bytes(self.p, "Ana", coding=["G2/Interview1"], transcripts=["G2/Interview1"]))
+        self.assertEqual(res["action"], "applied")
+        self.assertEqual(Path(res["root"]), root)
+        self.assertIn(("G2", "Interview1"), Project(root).sessions())
+        from qco.server import data_projects
+        self.assertEqual(len([d for d in data_projects() if d["id"] == self.p.meta["id"]]), 1)  # no second copy
+        # 3. a file that disagrees with the copy waits for review instead
+        Editor(Project(root), "Ben").code({"op": "describe", "path": "Community", "description": "Ben's words"})
+        res = app.receive(export_bytes(self.p, "Ana"))
+        self.assertEqual(res["action"], "review")
+        self.assertTrue(app.pending)
+
+    def test_new_project_without_folder_goes_to_data(self):
+        from qco.server import DATA, App, serve
+        app = App()
+        srv = serve(app, 0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            req = urllib.request.Request(f"http://127.0.0.1:{srv.server_address[1]}/api/project/new",
+                                         json.dumps({"name": "My study"}).encode(), {"Content-Type": "application/json", "X-QCo": "1"})
+            s = json.loads(urllib.request.urlopen(req).read())
+            self.assertEqual(Path(s["project"]["root"]), DATA / "My study")
+            self.assertIn("My study", [p["name"] for p in s["projects"]])
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+
+class TestBackup(Base):
+    """A collaborator's own work is kept outside the project and can always be recovered."""
+
+    def setUp(self):
+        super().setUp()
+        from qco.backup import Journal
+        self.home = Path(self.tmp) / "ben-home"
+        self.ben = Editor(self.p, "Ben", Journal(self.home, self.p.project_id, "Ben"))
+
+    def items(self):
+        from qco.backup import check
+        return {i["key"]: i for i in check(self.p, self.ben.journal)}
+
+    def ben_excerpt(self, memo="Ben's insight"):
+        r = self.ben.excerpt({"op": "create", "participant": "G2", "workshop": "Interview1", "line": 2,
+                              "start": 0, "end": 25, "codes": ["Community"], "memo": memo})
+        return r["select"]
+
+    def test_lost_and_changed_work_is_found_and_restored(self):
+        before = self.p.take_snapshot("before Ben", "Ana")
+        uid = self.ben_excerpt()
+        self.ben.code({"op": "add", "parent": "", "name": "Ben's code", "description": "Ben wrote this."})
+        self.assertEqual(self.items(), {})
+        # someone restores an old snapshot: Ben's excerpt and code are gone from the project
+        self.p.restore_snapshot(before, "Ana")
+        self.p.build()
+        found = self.items()
+        self.assertEqual(found[f"x:G2/Interview1/{uid}"]["status"], "missing")
+        self.assertEqual(found["c:Ben's code"]["status"], "missing")
+        # restore everything, then check it is back exactly
+        res = self.ben.restore_backup(list(found))
+        self.assertEqual(res["restored"], 2)
+        self.assertEqual(self.items(), {})
+        self.assertIn("Ben's code", self.p.code_paths())
+        # the restore itself can be undone
+        self.ben.undo()
+        self.assertEqual(len(self.items()), 2)
+
+    def test_replace_from_a_shared_file_is_caught(self):
+        from qco.share import apply_update
+        sent = export_bytes(self.p, "Ana")  # Ana's copy, from before Ben's work
+        uid = self.ben_excerpt()
+        apply_update(self.p, sent, {"c:G2/Interview1": "replace"}, "Ben")
+        self.p.build()
+        self.assertEqual(self.items()[f"x:G2/Interview1/{uid}"]["status"], "missing")
+        self.ben.restore_backup([f"x:G2/Interview1/{uid}"])
+        self.assertEqual(self.items(), {})
+
+    def test_changed_by_someone_else_and_dismiss(self):
+        uid = self.ben_excerpt()
+        ex = [e for e in self.p.coding("G2")["sessions"]["Interview1"] if e["id"] == uid][0]
+        Editor(self.p, "Ana").excerpt({"op": "update", "participant": "G2", "workshop": "Interview1", "id": uid,
+                                       "expect": None, "line": 2, "start": 0, "end": 25, "codes": ex["codes"],
+                                       "memo": "Ana rewrote this"})
+        item = self.items()[f"x:G2/Interview1/{uid}"]
+        self.assertEqual((item["status"], item["by"], item["mine"]["memo"]), ("changed", "Ana", "Ben's insight"))
+        self.ben.journal.write([{"kind": "dismiss", "dismiss": self.ben.journal.latest()[item["key"]]["rid"]}])
+        self.assertEqual(self.items(), {})
+        # a later edit by Ben is protected again
+        self.ben.excerpt({"op": "update", "participant": "G2", "workshop": "Interview1", "id": uid, "expect": None,
+                          "line": 2, "start": 0, "end": 25, "codes": ex["codes"], "memo": "Ben again"})
+        self.assertEqual(self.items(), {})
+        Editor(self.p, "Ana").excerpt({"op": "delete", "participant": "G2", "workshop": "Interview1", "id": uid, "expect": None})
+        self.assertEqual(self.items()[f"x:G2/Interview1/{uid}"]["status"], "missing")
+
+    def test_own_deletions_undos_and_others_renames_are_not_losses(self):
+        uid = self.ben_excerpt()
+        self.ben.excerpt({"op": "delete", "participant": "G2", "workshop": "Interview1", "id": uid, "expect": None})
+        self.ben_excerpt("made then undone")
+        self.ben.undo()
+        uid2 = self.ben_excerpt("kept")
+        Editor(self.p, "Ana").code({"op": "rename", "path": "Community", "name": "Belonging"})
+        self.assertEqual(self.items(), {})
+        self.assertEqual([e["codes"] for e in self.p.coding("G2")["sessions"]["Interview1"] if e["id"] == uid2],
+                         [["Belonging"]])
+
+    def test_survives_deleting_the_project_folder(self):
+        uid = self.ben_excerpt()
+        data = export_bytes(self.p)
+        pid = self.p.project_id
+        sent = export_bytes(Project(SAMPLE_COPY(self.tmp, pid)))  # the project as it was before Ben's work
+        shutil.rmtree(self.p.root)
+        q, _ = import_bytes(sent, Path(self.tmp) / "again")
+        from qco.backup import check
+        found = {i["key"]: i for i in check(q, self.ben.journal)}
+        self.assertEqual(found[f"x:G2/Interview1/{uid}"]["status"], "missing")
+        Editor(q, "Ben", self.ben.journal).restore_backup(list(found))
+        self.assertIn(uid, [e["id"] for e in q.coding("G2")["sessions"]["Interview1"]])
+        self.assertTrue(data)
+
+
+def SAMPLE_COPY(tmp, project_id):
+    dst = Path(tmp) / "pristine"
+    shutil.copytree(SAMPLE, dst, ignore=shutil.ignore_patterns(".qco"))
+    meta = json.loads((dst / "qco-project.json").read_text())
+    meta["id"] = project_id
+    (dst / "qco-project.json").write_text(json.dumps(meta))
+    return dst
+
+
+class TestSecurity(Base):
+    """Other websites open in the browser must not be able to use QCo."""
+
+    def test_foreign_requests_are_refused(self):
+        import urllib.error
+        from qco.server import App, serve
+        app = App()
+        app.open(self.p.root)
+        srv = serve(app, 0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        planted = Path(self.tmp) / "planted"
+
+        def status(path, body=None, headers=None):
+            req = urllib.request.Request(base + path, body, headers or {})
+            try:
+                return urllib.request.urlopen(req).status
+            except urllib.error.HTTPError as e:
+                return e.code
+        try:
+            body = json.dumps({"path": str(planted), "name": "x"}).encode()
+            # a hidden form on another site: plain text, no QCo header
+            self.assertEqual(status("/api/project/new", body, {"Content-Type": "text/plain"}), 403)
+            # a script on another site that adds the header anyway (the browser would have asked first)
+            self.assertEqual(status("/api/project/new", body, {"X-QCo": "1", "Origin": "https://evil.example"}), 403)
+            self.assertFalse(planted.exists())
+            # DNS rebinding: the request reaches 127.0.0.1 but names another host
+            self.assertEqual(status("/data/index.json", headers={"Host": "evil.example"}), 403)
+            # QCo's own page still works
+            self.assertEqual(status("/data/index.json"), 200)
+            self.assertEqual(status("/api/rebuild", b"{}", {"X-QCo": "1", "Origin": base}), 200)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_declared_sessions_keep_unused_codes_out(self):
+        from qco.search import CodeIndex
+        cb = self.p.codebook()
+        cb["codes"].append({"code": "Probe reactions", "sessions": ["Interview2"],
+                            "children": [{"code": "Useful probe"}]})
+        (self.p.root / "codebook.json").write_text(json.dumps(cb))
+        self.p.build()
+        ix = CodeIndex(self.p.cache)
+        in1 = [r["path"] for r in ix.search("useful probe", "", [], 20, None, "Interview1")]
+        in2 = [r["path"] for r in ix.search("useful probe", "", [], 20, None, "Interview2")]
+        self.assertNotIn("Probe reactions > Useful probe", in1)
+        self.assertIn("Probe reactions > Useful probe", in2)
+
+
 class TestServer(Base):
     def test_http_flow(self):
         from qco.server import App, serve
@@ -344,7 +537,7 @@ class TestServer(Base):
         base = f"http://127.0.0.1:{port}"
 
         def post(path, body):
-            req = urllib.request.Request(base + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
+            req = urllib.request.Request(base + path, json.dumps(body).encode(), {"Content-Type": "application/json", "X-QCo": "1"})
             return json.loads(urllib.request.urlopen(req).read())
 
         try:

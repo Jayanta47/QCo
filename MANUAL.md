@@ -11,7 +11,7 @@ project.
 **Contents**
 
 1. Installing and starting QCo
-2. The start screen
+2. The home page
 3. What is inside a project folder
 4. Adding transcripts
 5. The QCo window
@@ -55,37 +55,49 @@ meaning more reliably. To install it, run
 
 - `python3 qco.py path/to/project` opens a project folder directly.
 - `python3 qco.py path/to/file.qco` receives a shared file (a `.qco` file or a
-  zip of a project). If you already have that project, QCo opens your copy and
-  shows what the file would change. Otherwise it unpacks the project into a
-  new folder next to the file and opens it. See section 13.
+  zip of a project). It works exactly like dropping the file on the start
+  screen. See section 13.
 
 **Is my data private?** QCo only accepts connections from your own computer.
 Nothing is sent anywhere unless you share a file yourself.
 
-## 2. The start screen
+## 2. The home page
 
-When no project is open, QCo shows its start screen.
+QCo opens on its home page. You can always get back to it by clicking **QCo**
+at the left of the top bar. This closes the open project. Your work is
+already saved.
 
-- **Your name.** Type your name here once. QCo records it on every excerpt and
-  code you add or edit, so collaborators can see who did what (section 12). The
-  name is stored on your computer, not in the project. You can change it later
-  with the **You:** button in the top bar.
-- **New project.** Type a project name, click **Choose folder and create**, and
-  pick an empty folder. A folder that already contains a `transcripts` folder
-  also works. QCo creates the project files there and opens the Transcripts tab.
-- **Open a project.** Click **Choose project folder** and pick a folder that
-  contains `qco-project.json`.
-- **Open a shared file.** Drop a `.qco` file (or a zip of a project) on the
-  third card, or click **Choose File**. If you already have this project, QCo
-  offers to show what the file would change in your copy. Otherwise it asks
-  where to put it, unpacks the project into a new folder, checks it, and opens
-  it (section 13).
-- **Recent projects.** Projects you opened before are listed. Click a name to
-  open it. The × button removes it from the list but does not delete anything.
+- **Your name.** The first time, QCo asks what to call you. Your name is
+  recorded on every excerpt and code you add or edit, so collaborators can see
+  who did what (section 12). It is stored on your computer, not in the
+  project. To change it, click **Not you?** next to the greeting.
+- **Your projects.** Each project is a card showing its name, how many
+  participants, sessions and excerpts it has, and when it was last changed.
+  The most recently used project comes first. Click a card to open it.
+- **New project.** Click the **New project** card, type a name, and press
+  Enter or click **Create**. QCo creates the project and opens its
+  Transcripts tab, where you add transcripts.
+- **Shared files.** Drop a `.qco` file from a collaborator anywhere on the home
+  page, or click **browse** to choose it. A zip of a project folder also
+  works. You are never asked where to put it. A new project appears among
+  your projects. If you already have the project, the file's new sessions and
+  codes are added to it. QCo only stops to ask when your copy and the file
+  disagree (section 13).
+- **Projects in other folders.** At the bottom, **Open a project from another
+  folder** opens a project kept outside QCo. Such projects are marked
+  **Elsewhere** on their card. The × on the card removes it from the list but
+  does not delete anything.
+
+**Where projects are kept.** New and received projects go into the `data`
+folder inside the QCo folder. Git ignores this folder, so if you keep QCo in a
+git repository, your participants' data is never committed. To keep projects
+somewhere else, set the `QCO_DATA` environment variable before starting QCo,
+for example `QCO_DATA=~/Research/qco-projects python3 qco.py`.
 
 **If no folder dialog appears.** On some computers QCo cannot show the
-system's folder dialog. Open **Type a folder path instead**, type or paste the
-full path of the folder, and click **Open** or **Create new project here**.
+system's folder dialog. At the bottom of the home page, open **Type a folder
+path**, paste the full path of the folder, and click **Open** or **Create a
+project here**.
 
 ## 3. What is inside a project folder
 
@@ -158,6 +170,8 @@ The bar at the top has five tabs:
 - **Code excerpts** lists every excerpt of one code.
 
 You can switch tabs with ⌥1 to ⌥5 (Alt+1 to Alt+5 on Windows).
+
+**QCo**, at the far left, takes you back to the home page.
 
 On the right of the top bar are these buttons:
 
@@ -265,7 +279,15 @@ QCo uses simpler word matching and does not show example excerpts.
 
 If your study has several sessions per participant that use different parts
 of the codebook, you can make the finder suggest only codes used in the
-session you are coding (section 15).
+session you are coding (section 15). With that setting on, a code counts as
+belonging to the sessions where it, or the codes beneath it, have been used.
+A code that has not been used anywhere yet is suggested everywhere.
+
+To keep a whole branch out of some sessions before it has been used, add a
+`sessions` list to that branch in `codebook.json`. For example,
+`"sessions": ["W2"]` on a top-level code keeps it and every code beneath it
+out of the suggestions in W1. The branch is still suggested anywhere it is
+actually used. Codes beneath a branch can have their own `sessions` list.
 
 ## 9. Changing the codebook
 
@@ -383,7 +405,8 @@ your study.
 
 Your collaborator receives the file in one of three ways:
 
-- They drop it on **Open a shared file** on the start screen, or choose it there.
+- They drop it on QCo's home page, or click **browse** there to choose it.
+  (Click **QCo** in the top bar to get to the home page.)
 - With a project open, they click **Apply a received file…** in the Project window.
 - They run `python3 qco.py the-file.qco`.
 
@@ -391,12 +414,19 @@ What happens next depends on whether they already have the project. Every
 project has a hidden ID, and every copy made from a shared file keeps it, so
 QCo can recognize copies of the same project.
 
-- **They do not have it yet.** QCo asks for a folder, unpacks the project into
-  a new folder inside it, rebuilds everything, and opens it.
-- **They already have it.** QCo opens their copy and shows what the file would
-  change. Nothing changes until they click **Apply**. (From the start screen,
-  QCo first asks whether to update their copy or to unpack a separate new
-  copy.)
+- **They do not have it yet.** QCo unpacks the project into a new folder in
+  its data folder, rebuilds everything, and opens it. No folder is asked for.
+- **They already have it, and nothing conflicts.** For example, the file only
+  holds sessions they do not have yet, plus sessions that are identical to
+  theirs. QCo opens their copy and adds the new transcripts, coding and codes
+  right away. A message says what was added. A snapshot is taken first.
+- **They already have it, and something conflicts.** For example, a session
+  is coded differently in the file and in their copy, or a code's description
+  differs. QCo opens their copy and shows the review window described below.
+  Nothing changes until they click **Apply**.
+
+**Apply a received file…** in the Project window always shows the review
+window, and always applies the file to the open project.
 
 ### Choosing what to apply
 
@@ -501,6 +531,39 @@ nothing and lists the missing codes. Add them back first, or restore the whole
 snapshot. When **The whole project** is chosen, Restore replaces everything, as
 described above.
 
+**Your personal backup.** Undo, history and snapshots all live inside the
+project folder. They cannot help if the project itself loses your work: for
+example, if a shared file is applied with **Replace**, someone restores an old
+snapshot, or the project folder is deleted. So QCo also keeps a personal
+backup for each person.
+
+- **What it keeps.** Every excerpt you save, every code you add or describe,
+  and every transcript you add, in full, with the date. Your own deletions and
+  undos are recorded too, so something you removed on purpose is not reported
+  as lost.
+- **Where it is.** In your QCo settings folder, outside the project:
+  `~/.qco/backups/<project ID>/<your name>.jsonl`. QCo only ever adds to this
+  file. Nothing in the project can change or delete it, and it is never part
+  of a shared file or of git.
+- **How you know something is lost.** QCo compares your backup with the
+  project whenever something changes. If any of your work is missing, or was
+  changed by someone else, a warning appears in the top bar, for example
+  "⚠ 2 of your changes need attention".
+- **Getting it back.** Click the warning, or **Review…** under **Your backup**
+  in the Project window. Each item shows your version and what is in the
+  project now. Tick items and click **Restore my version**. A restore can be
+  undone. If a change was intended, for example your collaborator improved
+  your memo, tick it and click **The change is fine, stop showing it**. Your
+  backup still keeps your version.
+- **Sending it to someone.** **Download my backup** saves the whole backup as
+  one file, for example to send to the project lead if your computer is being
+  replaced.
+
+The backup belongs to the name you entered in QCo. If you change your name,
+QCo starts a new backup under the new name, and the old one stays where it is.
+Excerpts that were brought in from another tool, or that were made before
+backups existed, are not in anyone's backup until someone edits them in QCo.
+
 ## 15. Project settings
 
 Open the Project window by clicking the project name in the top bar.
@@ -574,6 +637,11 @@ back one level, and Esc closes it.
 
 - **The browser does not open.** Copy the address printed in the terminal,
   such as `http://localhost:8765/`, into your browser.
+- **"This page must be opened as http://localhost:…"** QCo only answers pages
+  opened as `localhost` or `127.0.0.1`. Use the address printed in the
+  terminal. This rule, and a check that every change comes from QCo's own
+  page, stop other websites open in your browser from reading or changing
+  your projects.
 - **"Address already in use" or another program uses the port.** Start QCo
   with another port: `python3 qco.py --port 8800`.
 - **The page looks broken after an update.** Reload the page with Shift held
@@ -592,7 +660,9 @@ back one level, and Esc closes it.
 | To do this | Do this |
 | :---- | :---- |
 | Start QCo | Run `python3 qco.py` in the QCo folder. |
-| Create a project | On the start screen, type a name and click **Choose folder and create**. |
+| Create a project | On the home page, click **New project**, type a name and press Enter. |
+| Go back to the home page | Click **QCo** at the left of the top bar. |
+| Receive a shared file | Drop it anywhere on the home page. |
 | Add a transcript | In the Transcripts tab, click **Add transcript**. |
 | Make an excerpt | Select text in one turn, then press N. |
 | Add a code | Press `/`, type a topic, then press Enter. |
@@ -600,7 +670,7 @@ back one level, and Esc closes it.
 | See every excerpt of a code | In the Codebook tab, double-click the code. |
 | Hide or show names | Click **Names: on/off** in the top bar. |
 | Share the project | Click **Share…**, tick what to send, and send the downloaded file. |
-| Open a shared project | Drop the `.qco` file on the start screen. |
+| Open a shared project | Drop the `.qco` file on the home page. |
 | Apply a file to your copy | In the Project window, click **Apply a received file…**, choose per session, then **Apply**. |
 | Save a restore point | In the Project window, click **Take snapshot**. |
 | Recode one participant from scratch | In the Project window, choose them and click **Clear this coding…**. |

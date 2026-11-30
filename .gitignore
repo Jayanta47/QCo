@@ -27,6 +27,18 @@
 !/tests/sample-project/qco-project.json
 !/tests/sample-project/codebook.json
 
+# QCo's data folder, where projects are kept (already ignored by /* above;
+# listed here so the intent is clear).
+/data/
+
+# Personal backups hold everything a person added, including quotes. QCo keeps
+# them in ~/.qco/backups (outside this folder); these rules are a second guard
+# in case a backup folder or a downloaded backup file ends up in here.
+**/backups/
+.qco-home/
+*.jsonl
+qco-backup-*
+
 # Shared project files and zips can contain transcripts.
 *.qco
 *.zip

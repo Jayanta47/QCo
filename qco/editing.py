@@ -6,10 +6,12 @@ records who created it and who last edited it.
 """
 import json
 import secrets
+import sys
 import threading
 
 from . import transcripts
 from .anchors import locate_phrases, phrases, trim
+from .backup import current_path, rename_map
 from .project import CODEBOOK_FILE, Project, ProjectError, check_id, dump, now, read_json, tree_paths, write_atomic
 
 
@@ -18,15 +20,17 @@ class EditError(Exception):
 
 
 class Editor:
-    def __init__(self, project: Project, user=""):
+    def __init__(self, project: Project, user="", journal=None):
         self.project = project
         self.user = user
-        self.undo_stack = []  # [(old {rel: text or None}, description)]
+        self.journal = journal  # personal backup (qco.backup.Journal), or None
+        self.undo_stack = []  # [(old {rel: text or None}, description, journal batch)]
         self.lock = threading.Lock()
 
     # ---------- writing ----------
-    def commit(self, changes, desc):
-        """changes: [(relative path, new text or None to delete)]."""
+    def commit(self, changes, desc, records=None):
+        """changes: [(relative path, new text or None to delete)]. records: what to
+        add to the person's backup journal once the change is saved."""
         p = self.project
         old = {}
         for rel, _ in changes:
@@ -44,7 +48,16 @@ class Editor:
             self._restore(old)
             p.build()
             raise EditError(f"Nothing was saved: {e}")
-        self.undo_stack.append((old, desc))
+        self.undo_stack.append((old, desc, self._journal(records)))
+
+    def _journal(self, records):
+        if not (self.journal and records):
+            return None
+        try:
+            return self.journal.write(records)
+        except OSError as e:  # the change is saved; say loudly that the backup is not
+            print(f"WARNING: could not write your backup ({self.journal.path}): {e}", file=sys.stderr)
+            return None
 
     def _restore(self, old):
         for rel, text in old.items():
@@ -57,15 +70,17 @@ class Editor:
     def undo(self):
         if not self.undo_stack:
             raise EditError("Nothing to undo")
-        old, desc = self.undo_stack.pop()
+        old, desc, batch = self.undo_stack.pop()
         for rel in old:
             self.project.history_copy(rel)
         self._restore(old)
         self.project.build()
+        if batch:
+            self._journal([{"kind": "undo", "undo": batch}])
         return {"message": f"Undid: {desc}"}
 
     def last_change(self):
-        return [d for _, d in self.undo_stack][-1:]
+        return [d for _, d, _ in self.undo_stack][-1:]
 
     # ---------- excerpts ----------
     def _offsets(self, entry, turns):
@@ -125,7 +140,8 @@ class Editor:
             if not entries:
                 doc["sessions"].pop(sid)
             text = dump(doc) if doc["sessions"] else None
-            self.commit([(rel, text)], f"Delete excerpt on {pid} {sid} line {gone['line']}")
+            self.commit([(rel, text)], f"Delete excerpt on {pid} {sid} line {gone['line']}",
+                        [{"kind": "excerpt_deleted", "pid": pid, "sid": sid, "id": gone["id"]}])
             return {"select": None, "warnings": []}
 
         line = int(req["line"])
@@ -175,7 +191,7 @@ class Editor:
         doc.setdefault("format", "qco-coding")
         doc.setdefault("version", 1)
         doc["participant"] = pid
-        self.commit([(rel, dump(doc))], desc)
+        self.commit([(rel, dump(doc))], desc, [{"kind": "excerpt", "pid": pid, "sid": sid, "excerpt": entry}])
         return {"select": entry["id"], "warnings": warn}
 
     # ---------- codebook ----------
@@ -212,6 +228,7 @@ class Editor:
         op = req["op"]
         mapping = {}
         log = None
+        records = []
         stamp = now()
 
         if op == "describe":
@@ -222,6 +239,7 @@ class Editor:
             else:
                 node.pop("description", None)
             desc = f"Describe code {req['path']}"
+            records.append({"kind": "code", "path": req["path"], "description": d})
         elif op == "add":
             parent = req.get("parent")
             siblings = self._find(tree, parent)[0].setdefault("children", []) if parent else tree
@@ -236,6 +254,7 @@ class Editor:
             siblings.sort(key=lambda n: n["code"].lower())
             full = f"{parent} > {name}" if parent else name
             desc, log = f"Add code {name}", f"Added **{full}**."
+            records.append({"kind": "code", "path": full, "description": node.get("description", "")})
         elif op == "delete":
             full = req["path"]
             node, siblings = self._find(tree, full)
@@ -246,6 +265,7 @@ class Editor:
                 raise EditError(f"This code is applied to {used} excerpts. Remove it from them, or merge it into another code.")
             siblings.remove(node)
             desc, log = f"Delete code {full}", f"Deleted **{full}**."
+            records.append({"kind": "code_deleted", "path": full})
         elif op == "rename":
             full = req["path"]
             node, siblings = self._find(tree, full)
@@ -259,6 +279,7 @@ class Editor:
             new_full = " > ".join(full.split(" > ")[:-1] + [name])
             mapping[full] = new_full
             desc, log = f"Rename {full.split(' > ')[-1]} to {name}", f"Renamed **{full}** to **{new_full}**."
+            records.append({"kind": "code_renamed", "from": full, "to": new_full})
         elif op == "merge":
             src, dst = req["path"], req["into"]
             if src == dst:
@@ -282,6 +303,7 @@ class Editor:
             siblings.remove(node)
             mapping[src] = dst
             desc = f"Merge {src.split(' > ')[-1]} into {dst.split(' > ')[-1]}"
+            records.append({"kind": "code_merged", "path": src, "into": dst})
         else:
             raise EditError(f"Unknown operation {op}")
 
@@ -311,7 +333,7 @@ class Editor:
                    + (f", and {len(kids)} child codes moved under the target" if kids else "") + ".")
         if log:
             cb["log"].append({"date": stamp[:10], "by": self.user, "text": log})
-        self.commit([(CODEBOOK_FILE, dump(cb))] + changes, desc)
+        self.commit([(CODEBOOK_FILE, dump(cb))] + changes, desc, records)
         return {"warnings": [], "mapping": mapping, "moved": moved}
 
     # ---------- transcripts ----------
@@ -326,8 +348,78 @@ class Editor:
         except transcripts.TranscriptError as e:
             raise EditError(str(e))
         rel = path.relative_to(p.root).as_posix()
-        self.commit([(rel, text)], f"Add transcript {pid}/{sid}")
+        self.commit([(rel, text)], f"Add transcript {pid}/{sid}",
+                    [{"kind": "transcript", "pid": pid, "sid": sid, "text": text}])
         return {"turns": len(turns)}
+
+    # ---------- personal backup ----------
+    def restore_backup(self, keys):
+        """Put this person's backed-up version of the chosen items back into the
+        project, in one change that can be undone. Codes their excerpts need are
+        added if missing. Returns what was restored and what could not be."""
+        if not self.journal:
+            raise EditError("No backup is set up. Set your name first.")
+        p = self.project
+        latest = self.journal.latest()
+        cb = p.codebook()
+        renames = rename_map(cb["codes"])
+        docs, files, done, failed = {}, {}, [], []
+
+        def ensure_code(path, description=None):
+            nodes, made = cb["codes"], False
+            for name in path.split(" > "):
+                hit = next((n for n in nodes if n["code"] == name), None)
+                if not hit:
+                    hit = {"code": name, "created_by": self.user, "created_at": now()}
+                    nodes.append(hit)
+                    nodes.sort(key=lambda n: n["code"].lower())
+                    made = True
+                nodes = hit.setdefault("children", [])
+            if not hit["children"]:
+                hit.pop("children")
+            if description is not None:
+                if description:
+                    hit["description"] = description
+                else:
+                    hit.pop("description", None)
+            return made
+
+        for key in keys:
+            r = latest.get(key)
+            if not r:
+                failed.append(f"{key}: not in your backup")
+                continue
+            try:
+                if r["kind"] == "code":
+                    ensure_code(current_path(r["path"], renames), r.get("description", ""))
+                elif r["kind"] == "transcript":
+                    files[f"transcripts/{r['pid']}/{r['sid']}.txt"] = r["text"]
+                elif r["kind"] == "excerpt":
+                    pid, sid = r["pid"], r["sid"]
+                    mine = dict(r["excerpt"], codes=[current_path(c, renames) for c in r["excerpt"].get("codes", [])])
+                    turns = p.turns(pid, sid)
+                    if mine["line"] not in turns:
+                        raise ValueError(f"line {mine['line']} is no longer a speaker turn")
+                    locate_phrases(turns[mine["line"]]["text"], mine["start"], mine.get("end"))
+                    for c in mine["codes"]:
+                        ensure_code(c)
+                    doc = docs.setdefault(pid, p.coding(pid))
+                    es = [e for e in doc["sessions"].get(sid, []) if e.get("id") != mine["id"]] + [mine]
+                    es.sort(key=lambda e: (e["line"], self._start_or_none(e, turns) or 0))
+                    doc["sessions"][sid] = es
+                    doc.setdefault("format", "qco-coding")
+                    doc.setdefault("version", 1)
+                    doc["participant"] = pid
+                done.append(key)
+            except (ProjectError, ValueError, KeyError) as e:
+                failed.append(f"{key}: {e}")
+        if not done:
+            raise EditError("Nothing could be restored. " + " ".join(failed[:3]))
+        cb["log"].append({"date": now()[:10], "by": self.user, "text": f"Restored {len(done)} items from a personal backup."})
+        changes = [(CODEBOOK_FILE, dump(cb))] + [(f"coding/{pid}.json", dump(doc)) for pid, doc in docs.items()]
+        changes += list(files.items())
+        self.commit(changes, f"Restore {len(done)} items from your backup")
+        return {"restored": len(done), "failed": failed}
 
 
 def list_transcripts(project):

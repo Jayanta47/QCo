@@ -68,15 +68,19 @@ class CodeIndex:
 
     def _build(self, files):
         tree = json.loads(files[0].read_text(encoding="utf-8"))
-        self.codes = []  # dicts: path, name, desc, depth
+        self.codes = []  # dicts: path, name, desc, depth, sessions
 
-        def walk(nodes, prefix):
+        # A code may say which sessions it belongs to ("sessions": ["W2"]); codes
+        # beneath it inherit that unless they say otherwise.
+        def walk(nodes, prefix, declared):
             for n in nodes:
                 p = prefix + [n["code"]]
+                own = n.get("sessions")
+                mine = {str(x) for x in own} if isinstance(own, list) and own else declared
                 self.codes.append({"path": " > ".join(p), "name": n["code"],
-                                   "desc": n.get("description", ""), "depth": len(p)})
-                walk(n.get("children", []), p)
-        walk(tree, [])
+                                   "desc": n.get("description", ""), "depth": len(p), "sessions": mine})
+                walk(n.get("children", []), p, mine)
+        walk(tree, [], set())
         pos = {c["path"]: i for i, c in enumerate(self.codes)}
 
         self.excerpts = []  # dicts: text, memo, codes (indices)
@@ -96,7 +100,8 @@ class CodeIndex:
         self.count = [len(x) for x in self.by_code]
         # The sessions a code belongs to: where it was applied. A code never
         # applied itself uses its branch (where codes beneath it were applied),
-        # then its nearest parent's, and belongs everywhere if none has a use.
+        # then its nearest parent's. Sessions declared in the codebook are always
+        # added. A code with neither uses nor a declaration belongs everywhere.
         own = {c["path"]: {self.excerpts[j]["wk"] for j in js} for c, js in zip(self.codes, self.by_code)}
         branch = {path: set() for path in own}
         for path, wks in own.items():
@@ -111,7 +116,7 @@ class CodeIndex:
                 if wks:
                     break
                 wks = branch[" > ".join(parts[:k])]
-            self.used_in.append(wks)
+            self.used_in.append(set(wks) | c["sessions"])
 
         self.vectors = False
         if not HAVE_SKLEARN or not self.codes:

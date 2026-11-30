@@ -13,6 +13,88 @@ function applyStatus(s) {
   document.title = s.project ? `${s.project.name} · QCo` : "QCo";
   showProblems(s.problems || []);
   renderUndo();
+  showBackupBadge(s.project ? s.backup : null);
+}
+
+// ---------- personal backup ----------
+function showBackupBadge(b) {
+  const n = b ? (b.missing || 0) + (b.changed || 0) : 0;
+  const btn = $("backupBtn");
+  btn.hidden = !n;
+  btn.textContent = `⚠ ${n} of your change${n === 1 ? "" : "s"} need${n === 1 ? "s" : ""} attention`;
+  state.backup = b;
+}
+
+function backupInfo(b) {
+  if (!b) return "";
+  const n = (b.missing || 0) + (b.changed || 0);
+  return `Everything you add or change in this project is also copied to a backup on this computer, outside the project. `
+    + `Nothing that happens to the project can overwrite it. It holds ${b.kept} item${b.kept === 1 ? "" : "s"} of your work. `
+    + (n ? `${n} of them are missing from the project or were changed by someone else.` : "All of them are in the project as you left them.");
+}
+
+function codesLine(codes) { return (codes || []).map((c) => c.split(" > ").pop()).join(", ") || "no codes"; }
+
+function bkVersion(cls, title, v, kind) {
+  const d = el("div", `ver ${cls}`);
+  d.appendChild(el("b", null, title + " "));
+  if (kind === "code") d.appendChild(document.createTextNode(v.description || "(no description)"));
+  else d.appendChild(document.createTextNode(`${codesLine(v.codes)}${v.memo ? " · memo: " + v.memo : ""} · “${v.start}…”`));
+  return d;
+}
+
+async function openBackup() {
+  try {
+    const r = await getJSON("api/backup");
+    const box = $("bkItems");
+    box.replaceChildren();
+    $("bkIntro").textContent = r.items.length
+      ? `These parts of your work (saved as ${r.user || "unnamed"}) are missing from the project or were changed by someone else. `
+        + "Restoring puts your version back. You can undo a restore."
+      : `Everything in your backup (${r.kept} item${r.kept === 1 ? "" : "s"}, saved as ${r.user || "unnamed"}) is in the project as you left it. Nothing needs restoring.`;
+    $("bkAllRow").hidden = $("bkRestore").hidden = $("bkDismiss").hidden = !r.items.length;
+    $("bkAll").checked = false;
+    for (const it of r.items) {
+      const row = el("div", "bkItem");
+      const cb = el("input"); cb.type = "checkbox"; cb.value = it.key;
+      const body = el("div", "bkBody");
+      const where = it.kind === "excerpt" ? `${it.participant} · ${it.session} · line ${it.line}`
+        : it.kind === "code" ? `Code: ${it.path}` : `Transcript ${it.participant} · ${it.session}`;
+      const w = el("div", "where", where);
+      w.appendChild(el("span", `badge ${it.status}`, it.status === "missing" ? "Missing" : `Changed${it.by ? " by " + it.by : ""}`));
+      body.appendChild(w);
+      if (it.mine) body.appendChild(bkVersion("mine", "Yours:", it.mine, it.kind));
+      if (it.now) body.appendChild(bkVersion("", "Now:", it.now, it.kind));
+      const lab = el("label"); lab.appendChild(cb);
+      row.append(lab, body);
+      box.appendChild(row);
+    }
+    if (!$("backupDlg").open) $("backupDlg").showModal();
+  } catch (e) { toast(e.message, "error"); }
+}
+
+function bkChosen() { return [...$("bkItems").querySelectorAll("input:checked")].map((x) => x.value); }
+
+async function bkRestore() {
+  const keys = bkChosen();
+  if (!keys.length) return toast("Tick the items to restore first.", "warn");
+  if (isChanged(state.draft) && !confirm("The open excerpt has unsaved changes that will be lost. Continue?")) return;
+  try {
+    const r = await api("api/backup/restore", { keys });
+    state.draft = null;
+    await refreshAll();
+    await openBackup();
+    toast(`Restored ${r.restored} item${r.restored === 1 ? "" : "s"}.` + (r.failed.length ? ` ${r.failed.length} could not be restored: ${r.failed.slice(0, 2).join(" ")}` : " You can undo this."),
+      r.failed.length ? "warn" : "ok");
+  } catch (e) { toast(e.message, "error"); }
+}
+
+async function bkDismiss() {
+  const keys = bkChosen();
+  if (!keys.length) return toast("Tick the items first.", "warn");
+  if (!confirm(`Stop showing ${keys.length} item${keys.length === 1 ? "" : "s"}? Your backup still keeps your version.`)) return;
+  try { await api("api/backup/dismiss", { keys }); await openBackup(); toast("Done. These changes will not be shown again.", "ok"); }
+  catch (e) { toast(e.message, "error"); }
 }
 
 function showProblems(list) {
@@ -29,28 +111,89 @@ function showProblems(list) {
   bar.appendChild(d);
 }
 
-// ---------- start screen ----------
+// ---------- start screen (home) ----------
+function greeting() {
+  const h = new Date().getHours();
+  return h < 5 ? "Working late" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+function ago(seconds) {
+  if (!seconds) return "";
+  const d = (Date.now() / 1000 - seconds) / 60;
+  if (d < 1) return "Updated just now";
+  if (d < 60) return `Updated ${Math.round(d)} min ago`;
+  if (d < 60 * 24) return `Updated ${Math.round(d / 60)} h ago`;
+  if (d < 60 * 24 * 7) { const n = Math.round(d / 1440); return `Updated ${n} day${n === 1 ? "" : "s"} ago`; }
+  return "Updated " + new Date(seconds * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+}
+
+// distinct hues for project tiles; each project gets one by its place in the
+// alphabetical list, so neighbours never share a colour and a colour stays put
+const TILE_HUES = [214, 340, 152, 28, 265, 190, 4, 95, 300, 45];
+
+function plural(n, word) { return `${n} ${word}${n === 1 ? "" : "s"}`; }
+
+function projectCard(p, hueValue) {
+  const card = el("div", "projCard");
+  card.tabIndex = 0;
+  card.setAttribute("role", "button");
+  card.title = p.path;
+  card.onclick = () => openProject(p.path);
+  card.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openProject(p.path); } };
+  const tile = el("div", "projTile", (p.name.trim()[0] || "?").toUpperCase());
+  tile.style.setProperty("--h", hueValue);
+  const body = el("div", "projBody");
+  body.appendChild(el("div", "projName", p.name));
+  body.appendChild(el("div", "projStats", p.sessions
+    ? `${plural(p.participants, "participant")} · ${plural(p.sessions, "session")}`
+    : "No transcripts yet"));
+  if (p.excerpts) body.appendChild(el("div", "projStats", plural(p.excerpts, "excerpt")));
+  const foot = el("div", "projFoot", ago(p.updated));
+  card.append(tile, body, foot);
+  if (!p.in_data) {
+    const corner = el("div", "projCorner");
+    const tag = el("span", "elsewhere", "Elsewhere");
+    tag.title = `Kept outside QCo's data folder: ${p.path}`;
+    const x = el("button", "forget", "×");
+    x.title = "Remove from this list. The folder is not deleted.";
+    x.onclick = async (e) => {
+      e.stopPropagation();
+      applyStatus(await api("api/recent/forget", { path: p.path }));
+      showStart();
+    };
+    corner.append(tag, x);
+    card.appendChild(corner);
+  }
+  return card;
+}
+
 function showStart() {
   document.body.classList.add("noProject");
   for (const t of TABS) $(`view-${t}`).hidden = true;
   $("view-start").hidden = false;
-  $("startName").value = state.status.user.name || "";
-  const box = $("recentBox");
-  box.replaceChildren();
-  const rec = state.status.recent || [];
-  if (rec.length) {
-    box.appendChild(el("h3", null, "Recent projects"));
-    for (const r of rec) {
-      const row = el("div", "recentRow");
-      const b = el("button", "link", r.name);
-      b.onclick = () => openProject(r.path);
-      const forget = el("button", "remove", "×");
-      forget.title = "Remove from this list (the folder is not deleted)";
-      forget.onclick = async () => { applyStatus(await api("api/recent/forget", { path: r.path })); showStart(); };
-      row.append(b, el("span", "path", r.path), forget);
-      box.appendChild(row);
-    }
-  }
+  const name = state.status.user.name || "";
+  $("startName").value = name;
+  $("greet").hidden = !name;
+  $("nameAsk").hidden = !!name;
+  $("greetText").textContent = `${greeting()}, ${name}.`;
+  const list = [...(state.status.projects || [])].sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  $("projCount").textContent = list.length ? String(list.length) : "";
+  const grid = $("projectsBox");
+  for (const c of [...grid.children]) if (c.id !== "newCard") c.remove();
+  closeNewCard();
+  const byName = [...list].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  for (const p of list) grid.appendChild(projectCard(p, TILE_HUES[byName.indexOf(p) % TILE_HUES.length]));
+  if (!list.length) openNewCard(false);
+}
+
+function openNewCard(focus = true) {
+  $("newCard").classList.add("open");
+  if (focus) setTimeout(() => $("newName").focus(), 0);
+}
+
+function closeNewCard() {
+  $("newCard").classList.remove("open");
+  $("newName").value = "";
 }
 
 function hideStart() {
@@ -67,7 +210,7 @@ async function saveStartName() {
 
 async function pickFolder(title) {
   const r = await api("api/pick", { kind: "folder", title });
-  if (!r.path) toast("No folder was chosen. If no dialog appeared, use “Type a folder path instead”.", "warn");
+  if (!r.path) toast("No folder was chosen. If no dialog appeared, use “Type a folder path” at the bottom.", "warn");
   return r.path;
 }
 
@@ -84,7 +227,7 @@ async function openProject(path) {
 async function newProject(path) {
   try {
     await saveStartName();
-    const s = await api("api/project/new", { path, name: $("newName").value.trim() });
+    const s = await api("api/project/new", { path: path || "", name: $("newName").value.trim() });
     location.hash = "";
     applyStatus(s);
     await init();
@@ -93,7 +236,16 @@ async function newProject(path) {
   } catch (e) { toast(e.message, "error"); }
 }
 
+async function goHome() {
+  if (!state.status.project) return;
+  if (!confirmDiscard()) return;
+  await api("api/project/close", {});
+  location.hash = "";
+  await init();
+}
+
 async function importShared(file, intoOpen = false) {
+  if (!intoOpen) return receiveShared(file);
   try {
     await saveStartName();
     const data = await file.arrayBuffer();
@@ -130,6 +282,30 @@ async function importShared(file, intoOpen = false) {
     await init();
     toast(`Opened “${peek.project}” in ${j.root}.` + (j.notes.length ? ` ${j.notes.length} note(s): ${j.notes.slice(0, 2).join(" ")}` : ""),
       j.notes.length ? "warn" : "ok");
+  } catch (e) { toast(e.message, "error"); }
+}
+
+// A file dropped on the start screen: unpack a new project into the data folder,
+// add to an existing copy, or (if they disagree) open the review window.
+async function receiveShared(file) {
+  try {
+    await saveStartName();
+    const r = await fetch("api/receive", { method: "POST", body: await file.arrayBuffer() });
+    const j = await r.json();
+    if (!r.ok || !j.ok) throw new Error(j.error || `Server error ${r.status}`);
+    location.hash = "";
+    await init();  // shows the review window itself when the file is waiting for one
+    if (j.action === "imported") {
+      toast(`Added “${j.project}” to your projects.` + (j.notes.length ? ` ${j.notes.length} note(s): ${j.notes.slice(0, 2).join(" ")}` : ""),
+        j.notes.length ? "warn" : "ok");
+    } else if (j.action === "applied") {
+      const d = j.done, parts = [];
+      if (d.added) parts.push(`${d.added} new session${d.added === 1 ? "" : "s"} of coding`);
+      if (d.transcripts) parts.push(`${d.transcripts} transcript${d.transcripts === 1 ? "" : "s"}`);
+      if (d.codes_added) parts.push(`${d.codes_added} new code${d.codes_added === 1 ? "" : "s"}`);
+      toast(parts.length ? `Added to “${j.project}”: ${parts.join(", ")}. A snapshot was taken first.`
+        : `“${j.project}” already has everything in this file.`, "ok");
+    }
   } catch (e) { toast(e.message, "error"); }
 }
 
@@ -293,6 +469,7 @@ async function openProjectDialog() {
   $("pdAllowed").value = (s.non_participant_allowed_codes || []).join("\n");
   fillScope();
   await drawSnapshots();
+  $("pdBackupInfo").textContent = backupInfo(state.backup);
   $("projectDlg").showModal();
 }
 
@@ -377,18 +554,42 @@ async function drawSnapshots() {
 }
 
 function setupProjectUI() {
-  $("newBtn").onclick = async () => { const f = await pickFolder("Choose an empty folder for the new project"); if (f) newProject(f); };
+  $("newBtn").onclick = () => newProject(null);
+  $("homeLink").onclick = (e) => { e.preventDefault(); goHome(); };
   $("openBtn").onclick = async () => { const f = await pickFolder("Choose a QCo project folder"); if (f) openProject(f); };
   $("typedOpen").onclick = () => { const v = $("typedPath").value.trim(); if (v) openProject(v); };
   $("typedNew").onclick = () => { const v = $("typedPath").value.trim(); if (v) newProject(v); };
-  $("startName").onchange = saveStartName;
+  const saveName = async () => { await saveStartName(); if (state.status.user.name) showStart(); };
+  $("startNameSave").onclick = saveName;
+  $("startName").onkeydown = (e) => { if (e.key === "Enter") saveName(); };
+  $("greetChange").onclick = () => { $("greet").hidden = true; $("nameAsk").hidden = false; $("startName").select(); };
+  $("newCard").onclick = (e) => { if (!$("newCard").classList.contains("open")) openNewCard(); };
+  $("newCard").onkeydown = (e) => {
+    if (e.target === $("newCard") && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openNewCard(); }
+  };
+  $("newName").onkeydown = (e) => { if (e.key === "Enter") newProject(null); if (e.key === "Escape") closeNewCard(); };
+  $("newCancel").onclick = (e) => { e.stopPropagation(); closeNewCard(); };
   $("qcoFile").onchange = () => { const f = $("qcoFile").files[0]; if (f) importShared(f); $("qcoFile").value = ""; };
-  const dz = $("dropZone");
-  dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("over"); };
-  dz.ondragleave = () => dz.classList.remove("over");
-  dz.ondrop = (e) => { e.preventDefault(); dz.classList.remove("over"); const f = e.dataTransfer.files[0]; if (f) importShared(f); };
+  // a shared file can be dropped anywhere on the home page
+  const home = $("view-start"), dz = $("dropZone");
+  let depth = 0;
+  home.ondragenter = (e) => { e.preventDefault(); depth++; dz.classList.add("over"); };
+  home.ondragover = (e) => e.preventDefault();
+  home.ondragleave = () => { if (--depth <= 0) { depth = 0; dz.classList.remove("over"); } };
+  home.ondrop = (e) => {
+    e.preventDefault(); depth = 0; dz.classList.remove("over");
+    const f = e.dataTransfer.files[0];
+    if (f) importShared(f);
+  };
 
   $("projBtn").onclick = openProjectDialog;
+  $("backupBtn").onclick = openBackup;
+  $("pdBackupReview").onclick = () => { $("projectDlg").close(); openBackup(); };
+  $("pdBackupDownload").onclick = () => { const a = el("a"); a.href = "api/backup/download"; a.download = ""; document.body.appendChild(a); a.click(); a.remove(); };
+  $("bkAll").onchange = () => { for (const x of $("bkItems").querySelectorAll("input[type=checkbox]")) x.checked = $("bkAll").checked; };
+  $("bkRestore").onclick = bkRestore;
+  $("bkDismiss").onclick = bkDismiss;
+  $("bkClose").onclick = $("bkDone").onclick = () => $("backupDlg").close();
   $("pdClose").onclick = () => $("projectDlg").close();
   $("pdSave").onclick = async () => {
     try {

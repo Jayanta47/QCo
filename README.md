@@ -29,6 +29,9 @@ ordinary folder of text and JSON files.
   and the names can be hidden with one click.
 - **Stay safe.** Every change can be undone. Every overwritten file is kept in
   a history folder, and snapshots save the whole coding at a point in time.
+  Each person also has a personal backup, outside the project, of everything
+  they added. If any of it is lost or overwritten, QCo says so and puts it back
+  with one click.
 
 ## Install and run
 
@@ -40,7 +43,7 @@ cd QCo
 python3 qco.py
 ```
 
-Your browser opens QCo's start screen. On Windows, use `python` instead of
+Your browser opens QCo's home page. On Windows, use `python` instead of
 `python3`.
 
 The code finder ranks results better if scikit-learn is installed. This is
@@ -52,16 +55,19 @@ python3 -m pip install -r requirements.txt
 
 ## Opening a shared project
 
-If someone sent you a `.qco` file, either drop it on QCo's start screen, or run:
+If someone sent you a `.qco` file, either drop it on QCo's home page, or run:
 
 ```
 python3 qco.py path/to/their-project.qco
 ```
 
-If you already have that project, QCo opens your copy and shows what the
-file would change before anything is applied. Otherwise it unpacks the project
-into a folder next to the file and opens it. A plain zip of a project folder
+A project that is new to you is unpacked into QCo's `data` folder. If you
+already have the project, the file's new sessions are added to your copy. QCo
+only asks when your copy and the file disagree. A plain zip of a project folder
 works too.
+
+Projects you create are also kept in the `data` folder, which git ignores.
+Click **QCo** in the top bar to get back to the home page.
 
 ## Documentation
 

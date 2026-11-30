@@ -8,7 +8,7 @@
 </head>
 <body>
 <header class="topbar">
-  <h1 class="brand" title="Qualitative coding">QCo</h1>
+  <h1 class="brand"><a id="homeLink" href="#" title="Home: your projects and shared files">QCo</a></h1>
   <nav id="tabs" role="tablist" aria-label="Views">
     <button data-tab="coding" class="active" role="tab">Coding</button>
     <button data-tab="transcripts" role="tab">Transcripts</button>
@@ -21,6 +21,7 @@
   <button id="shareBtn" title="Choose what to send to a collaborator and download it as a .qco file">Share…</button>
   <button id="attrBtn" class="attrBtn" title="Show or hide who added and edited each excerpt and code">Names: on</button>
   <button id="userBtn" class="userBtn" title="Your name, recorded on the excerpts and codes you add or edit"></button>
+  <button id="backupBtn" class="backupBtn" hidden title="Some of your work is missing or was changed. Click to review and restore it."></button>
   <button id="undoBtn" hidden disabled>↶ Undo</button>
   <button id="keysBtn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
 </header>
@@ -28,37 +29,63 @@
 <div id="problemBar" hidden></div>
 
 <!-- Start: no project open -->
-<section id="view-start" class="view" hidden>
-  <div class="start">
-    <h2>Welcome to QCo</h2>
-    <p class="tip">QCo keeps each project in a folder of plain files. Nothing leaves your computer unless you share it.</p>
-    <label class="field">Your name <span class="tip">(shown on the excerpts and codes you add or edit)</span>
-      <input id="startName" type="text" placeholder="e.g. Ana Ruiz"></label>
-    <div class="startCards">
-      <div class="startCard">
-        <h3>New project</h3>
-        <p>Choose an empty folder. QCo creates the project files in it.</p>
-        <input id="newName" type="text" placeholder="Project name">
-        <button id="newBtn" class="primary">Choose folder and create</button>
+<section id="view-start" class="view home" hidden>
+  <div class="homeInner">
+    <header class="hero">
+      <svg class="logo" viewBox="0 0 64 64" aria-hidden="true">
+        <rect x="6" y="10" width="52" height="44" rx="10" class="logoCard"/>
+        <rect x="15" y="21" width="34" height="5" rx="2.5" class="logoLine"/>
+        <rect x="13" y="29.5" width="30" height="9" rx="3" class="logoMark"/>
+        <rect x="15" y="31.5" width="26" height="5" rx="2.5" class="logoLine"/>
+        <rect x="15" y="42" width="22" height="5" rx="2.5" class="logoLine"/>
+      </svg>
+      <div>
+        <h1 class="heroTitle">QCo</h1>
+        <p class="heroSub">Qualitative coding for interview transcripts, on your own computer.</p>
       </div>
-      <div class="startCard">
-        <h3>Open a project</h3>
-        <p>Choose a folder that contains <code>qco-project.json</code>.</p>
-        <button id="openBtn" class="primary">Choose project folder</button>
-      </div>
-      <div class="startCard drop" id="dropZone">
-        <h3>Open a shared file</h3>
-        <p>Drop a <code>.qco</code> file (or a zip of a project) here, or choose it. If you already have this project, QCo shows what the file changes and lets you choose. Otherwise it unpacks it into a folder you pick.</p>
-        <input id="qcoFile" type="file" accept=".qco,.zip">
+    </header>
+
+    <div class="greet" id="greet">
+      <span id="greetText"></span>
+      <button class="linkBtn" id="greetChange">Not you?</button>
+    </div>
+    <div class="nameAsk" id="nameAsk" hidden>
+      <label for="startName">What should we call you? Your name is shown on the excerpts and codes you add.</label>
+      <div class="nameRow"><input id="startName" type="text" placeholder="Your name" autocomplete="name"><button id="startNameSave" class="primary">Save</button></div>
+    </div>
+
+    <div class="sectionHead">
+      <h2>Your projects</h2>
+      <span class="count" id="projCount"></span>
+    </div>
+    <div class="projGrid" id="projectsBox">
+      <div class="projCard newCard" id="newCard" tabindex="0" role="button" aria-label="New project">
+        <div class="newClosed">
+          <span class="plus" aria-hidden="true">+</span>
+          <span class="newLabel">New project</span>
+        </div>
+        <div class="newOpen">
+          <input id="newName" type="text" placeholder="Project name">
+          <div class="newActions"><button id="newBtn" class="primary">Create</button><button id="newCancel" class="linkBtn">Cancel</button></div>
+        </div>
       </div>
     </div>
-    <div id="recentBox"></div>
-    <details class="typed">
-      <summary>Type a folder path instead</summary>
-      <p class="tip">Use this if no folder dialog appears.</p>
-      <input id="typedPath" type="text" placeholder="/Users/you/Documents/my-project">
-      <button id="typedOpen">Open</button> <button id="typedNew">Create new project here</button>
-    </details>
+
+    <label class="dropPanel" id="dropZone">
+      <input id="qcoFile" type="file" accept=".qco,.zip" hidden>
+      <svg class="dropIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span class="dropTitle">Drop a shared file here, or <u>browse</u></span>
+      <span class="dropSub">A <b>.qco</b> file from a collaborator. New projects appear above; new sessions for a project you already have are added to it.</span>
+    </label>
+
+    <footer class="homeFoot">
+      <button class="linkBtn" id="openBtn">Open a project from another folder</button>
+      <details class="typed">
+        <summary>Type a folder path</summary>
+        <input id="typedPath" type="text" placeholder="/Users/you/Documents/my-project">
+        <button id="typedOpen">Open</button> <button id="typedNew">Create a project here</button>
+      </details>
+    </footer>
   </div>
 </section>
 
@@ -221,6 +248,9 @@
   </div>
   <p class="tip" id="pdScopeTip">Choose a participant to clear or restore only their coding. Other participants and the codebook are left alone.</p>
   <div id="pdSnaps"></div>
+  <h3>Your backup</h3>
+  <p class="tip" id="pdBackupInfo"></p>
+  <div class="actions"><button id="pdBackupReview">Review…</button><button id="pdBackupDownload">Download my backup</button></div>
   <h3>Share, receive and close</h3>
   <div class="actions">
     <button id="pdShare">Share…</button>
@@ -265,6 +295,18 @@
     <p class="tip">The sender's whole codebook always comes with the file. Their new codes are added to yours, so every code in their coding can be shown. Nothing in your codebook is removed or renamed. A snapshot is taken before anything changes, so you can go back from the Project window.</p>
   </section>
   <div class="actions"><button id="rcApply" class="primary">Apply</button><button id="rcCancel">Cancel</button></div>
+</dialog>
+
+<dialog id="backupDlg" aria-label="Your backup">
+  <div class="dlgHead"><h2>Your backup</h2><button id="bkClose" aria-label="Close">×</button></div>
+  <p class="tip" id="bkIntro"></p>
+  <div class="bkAll" id="bkAllRow"><label><input type="checkbox" id="bkAll"> Select all</label></div>
+  <div id="bkItems"></div>
+  <div class="actions">
+    <button id="bkRestore" class="primary">Restore my version</button>
+    <button id="bkDismiss">The change is fine, stop showing it</button>
+    <button id="bkDone">Close</button>
+  </div>
 </dialog>
 
 <dialog id="nameDlg" aria-label="Your name">

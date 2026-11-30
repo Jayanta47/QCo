@@ -1,6 +1,16 @@
 // QCo: the Coding tab, the code finder, shortcuts and shared helpers.
 // Reads data/index.json, data/files/<participant>/<session>.json and
 // data/codebook.json, which the server builds from the open project.
+
+// Every request that changes something carries this header. The server refuses
+// changes without it, so other websites open in the browser cannot make them.
+{
+  const plainFetch = window.fetch.bind(window);
+  window.fetch = (url, opts = {}) => {
+    if ((opts.method || "GET").toUpperCase() !== "GET") opts = { ...opts, headers: { ...(opts.headers || {}), "X-QCo": "1" } };
+    return plainFetch(url, opts);
+  };
+}
 const state = {
   index: [], codebook: [], data: null, file: null,
   mode: "transcript", filter: null, query: "", selected: null, hideUnused: false,
@@ -85,6 +95,7 @@ async function api(url, body) {
   if (!r.ok || !j.ok) throw new Error(j.error || `Server error ${r.status}`);
   state.undo = j.undo || [];
   renderUndo();
+  if (j.backup && typeof showBackupBadge === "function") showBackupBadge(j.backup);
   return j;
 }
 
